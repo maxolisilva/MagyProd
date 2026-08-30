@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Magy - Carrinho</title>
+  <link rel="stylesheet" href="../../css/global.css">
+  <style>
+    .nav-bar-client { display: flex; justify-content: space-between; align-items: center; padding: 1rem; background-color: var(--container-bg); border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 10; }
+    .main-content { padding: 1rem; max-width: 800px; margin: auto; }
+    
+    .cart-item { display: flex; justify-content: space-between; align-items: center; background: var(--container-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+    .cart-item-info h3 { margin-bottom: 5px; }
+    .cart-item-price { font-weight: bold; color: var(--primary-color); }
+    
+    .qty-controls { display: flex; align-items: center; gap: 10px; }
+    .qty-btn { background: var(--border-color); border: none; width: 30px; height: 30px; border-radius: 4px; font-size: 1.2rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .qty-btn:hover { background: #bbb; }
+    
+    .cart-summary { background: var(--container-bg); border-radius: 8px; padding: 1rem; margin-top: 2rem; border: 1px solid var(--border-color); }
+    .cart-summary h2 { display: flex; justify-content: space-between; margin-bottom: 1rem; }
+  </style>
+</head>
+<body>
+  <div class="nav-bar-client">
+    <div>
+      <h2 style="margin: 0;" id="header-title">Carrinho - Magy</h2>
+    </div>
+    <div style="display: flex; gap: 10px;">
+      <button class="secondary" style="width: auto; padding: 6px 12px;" onclick="window.location.href='../cardapio/index.html'">Voltar ao Cardápio</button>
+    </div>
+  </div>
+
+  <div class="main-content">
+    <div id="consumo-mesa-container" style="display: none; background: var(--container-bg); padding: 15px; border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 20px;">
+      <div id="consumo-mesa-items"></div>
+      <div style="margin-top: 15px; border-top: 2px dashed var(--border-color); padding-top: 10px; font-weight: bold; display: flex; justify-content: space-between; font-size: 1.1rem;">
+        <span>Total Consumido:</span>
+        <span id="consumo-mesa-total">R$ 0.00</span>
+      </div>
+    </div>
+
+    <div id="carrinho-vazio" class="empty-state"></div>
+
+    <div id="carrinho-container"></div>
+
+    <div class="cart-summary" id="cart-summary" style="display: none;">
+      <h2>Total <span id="cart-total-price">R$ 0.00</span></h2>
+      <button id="btn-mandar-cozinha" style="background-color: #34c759; font-size: 1.2rem; padding: 15px;">Mandar Para Cozinha</button>
+    </div>
+  </div>
+
+  <script src="../../js/db.js"></script>
+  <script src="../../js/auth.js"></script>
+  <script>
+    requireClient();
+    let localCart = JSON.parse(localStorage.getItem('magy-client-cart')) || [];
+    let localDB = null;
+
+    function getOwnerUser() {
+      const session = getSession();
+      if (!session || !localDB || !localDB.users) return null;
+      return localDB.users.find(u => u.username === session.ownerUsername) || localDB.users[0];
+    }
+
+    async function loadTheme() {
+      localDB = await fetchDB();
+      if (localDB) {
+        const ownerUser = getOwnerUser();
+        if (ownerUser && ownerUser.clientTheme) {
+          document.documentElement.setAttribute('data-theme', ownerUser.clientTheme);
+        }
+        setHeaderTitle(localDB);
+        loadConsumo();
+      }
+    }
+    loadTheme();
+
+    function loadConsumo() {
+      const session = getSession();
+      const ownerUser = getOwnerUser();
+      if (!ownerUser || !ownerUser.showTableTotalToClient) return;
+      if (!session || session.type !== 'client' || !session.tableNumber) return;
+
+      const table = (localDB.tables || []).find(t => t.ownerUsername === session.ownerUsername && t.number === session.tableNumber);
+      if (!table || !table.items || table.items.length === 0) return;
+      
+      const tableName = table.customName ? table.customName : `Mesa ${session.tableNumber}`;
+
+      const container = document.getElementById('consumo-mesa-container');
+      const itemsDiv = document.getElementById('consumo-mesa-items');
+      const totalSpan = document.getElementById('consumo-mesa-total');
+
+      container.style.display = 'block';
+      itemsDiv.innerHTML = `<h3 style="margin-top: 0; color: var(--primary-color);">Consumo Atual (${tableName})</h3>`;
+      
+      let subTotal = 0;
+      table.items.forEach(item => {
+        subTotal += (item.price || 0);
+        itemsDiv.innerHTML += `
+          <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.95rem;">
+            <span>${item.name}</span>
+            <span>R$ ${(item.price || 0).toFixed(2)}</span>
+          </div>
+        `;
+      });
+
+      let finalTotal = subTotal;
+      if (table.discountType === 'percent') {
+        finalTotal = subTotal - (subTotal * ((table.discount || 0) / 100));
+      } else if (table.discountType === 'money') {
+        finalTotal = subTotal - (table.discount || 0);
+      }
+      table.total = finalTotal > 0 ? finalTotal : 0;
+
+      totalSpan.innerText = `R$ ${table.total.toFixed(2)}`;
+    }
+
+    function renderCart() {
+      const container = document.getElementById('carrinho-container');
+      const summary = document.getElementById('cart-summary');
+      container.innerHTML = '';
+
+      if (localCart.length === 0) {
+        container.innerHTML = '<p style="text-align: center; margin-top: 2rem;">Seu carrinho está vazio.</p>';
+        summary.style.display = 'none';
+        return;
+      }
+
+      const session = getSession();
+      let total = 0;
+
+      localCart.forEach((item, index) => {
+        total += (item.price * item.quantity);
+        
+        const dbItem = localDB && localDB.items ? localDB.items.find(i => i.id === item.id && i.ownerUsername === session.ownerUsername) : null;
+        const imgHtml = dbItem && dbItem.image ? `<img src="${dbItem.image}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 8px; margin-right: 15px;">` : '';
+
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'cart-item';
+        itemDiv.innerHTML = `
+          <div style="display: flex; align-items: center;">
+            ${imgHtml}
+            <div class="cart-item-info">
+              <h3>${item.name}</h3>
+              <div class="cart-item-price">R$ ${(item.price * item.quantity).toFixed(2)}</div>
+            </div>
+          </div>
+          <div class="qty-controls">
+            <button class="qty-btn" onclick="updateQty(${index}, -1)">-</button>
+            <span style="font-weight: bold; width: 20px; text-align: center;">${item.quantity}</span>
+            <button class="qty-btn" onclick="updateQty(${index}, 1)">+</button>
+          </div>
+        `;
+        container.appendChild(itemDiv);
+      });
+
+      document.getElementById('cart-total-price').innerText = `R$ ${total.toFixed(2)}`;
+      summary.style.display = 'block';
+    }
+
+    function updateQty(index, change) {
+      localCart[index].quantity += change;
+      if (localCart[index].quantity <= 0) {
+        localCart.splice(index, 1);
+      }
+      localStorage.setItem('magy-client-cart', JSON.stringify(localCart));
+      renderCart();
+    }
+
+    document.getElementById('btn-mandar-cozinha').addEventListener('click', async () => {
+      if (localCart.length === 0) return;
+
+      const session = getSession();
+      const db = await fetchDB();
+      if (!db) {
+        alert('Erro de conexão com o servidor.');
+        return;
+      }
+
+      // Cria a nova ordem para a cozinha com ownerUsername
+      const total = localCart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      const newOrder = {
+        id: 'order_' + Date.now(),
+        tableNumber: session.tableNumber,
+        items: [...localCart],
+        total: total,
+        status: 'active',
+        ownerUsername: session.ownerUsername
+      };
+
+      if (!db.orders) db.orders = [];
+      db.orders.push(newOrder);
+
+      // Atualiza os itens da mesa do proprietário
+      let table = (db.tables || []).find(t => t.ownerUsername === session.ownerUsername && t.number === session.tableNumber);
+      if (!table) {
+        table = {
+          id: `table_${session.ownerUsername}_${session.tableNumber}`,
+          number: session.tableNumber,
+          items: [],
+          discount: 0,
+          discountType: 'none',
+          total: 0,
+          ownerUsername: session.ownerUsername
+        };
+        if (!db.tables) db.tables = [];
+        db.tables.push(table);
+      }
+
+      if (!table.items) table.items = [];
+      localCart.forEach(cartItem => {
+        for(let i=0; i<cartItem.quantity; i++) {
+          table.items.push({ id: cartItem.id, name: cartItem.name, price: cartItem.price });
+        }
+        // Reduz estoque
+        const dbItem = (db.items || []).find(di => di.id === cartItem.id && di.ownerUsername === session.ownerUsername);
+        if (dbItem && !dbItem.alwaysAvailable && dbItem.stock > 0) {
+          dbItem.stock -= cartItem.quantity;
+          if (dbItem.stock < 0) dbItem.stock = 0;
+        }
+      });
+
+      // Recalcular total da mesa (ISSUE 2 FIX)
+      let subTotal = 0;
+      table.items.forEach(i => subTotal += (i.price || 0));
+      let finalTotal = subTotal;
+      if (table.discountType === 'percent') {
+        finalTotal = subTotal - (subTotal * ((table.discount || 0) / 100));
+      } else if (table.discountType === 'money') {
+        finalTotal = subTotal - (table.discount || 0);
+      }
+      table.total = finalTotal > 0 ? finalTotal : 0;
+
+      const success = await saveDB(db);
+      if (success) {
+        alert('Pedido enviado para a cozinha com sucesso!');
+        localCart = [];
+        localStorage.setItem('magy-client-cart', JSON.stringify(localCart));
+        window.location.href = '../cardapio/index.html';
+      } else {
+        alert('Erro ao enviar pedido.');
+      }
+    });
+
+    renderCart();
+  </script>
+</body>
+</html>

@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Magy - Edição de Cardápio</title>
+  <link rel="stylesheet" href="../../css/global.css">
+  <style>
+    .layout { display: flex; height: calc(100vh - 65px); }
+    .sidebar { width: 250px; border-right: 1px solid var(--border-color); padding: 1rem; overflow-y: auto; }
+    .main-content { flex: 1; padding: 2rem; overflow-y: auto; }
+    
+    .menu-item-card { background: var(--container-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; cursor: grab; }
+    
+    .category-section { margin-bottom: 2rem; padding: 10px; border-radius: 8px; transition: background 0.2s; }
+    .category-section.drag-over { background: rgba(0, 113, 227, 0.1); }
+    .category-title { border-bottom: 2px solid var(--primary-color); padding-bottom: 5px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; cursor: grab; }
+    
+    .controls { display: flex; gap: 10px; margin-bottom: 2rem; }
+    .nav-btn { display: block; width: 100%; margin-bottom: 10px; text-align: left; }
+    
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .modal-content { background: var(--container-bg); width: 90%; max-width: 600px; border-radius: 12px; padding: 2rem; max-height: 90vh; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <div class="nav-bar">
+    <h2 id="header-title">Magy - Painel Proprietário</h2>
+    <div style="display: flex; gap: 10px; align-items: center;">
+      <button class="secondary" style="width: auto; padding: 6px 12px;" onclick="previewCardapio()">Visualizar como Cliente</button>
+      <button class="secondary" style="width: auto; padding: 6px 12px;" onclick="logout()">Sair</button>
+      <button id="btn-toggle-tema" class="theme-toggle-btn">Modo Escuro</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="sidebar">
+      <button class="nav-btn secondary" onclick="window.location.href='../pedidos/index.html'">Pedidos</button>
+      <button class="nav-btn secondary" onclick="window.location.href='../mesas/index.html'">Mesas</button>
+      <button class="nav-btn" onclick="window.location.href='../cardapio_edicao/index.html'">Cardápio</button>
+      
+      <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+      
+      <h3 style="margin-bottom: 10px; font-size: 1rem;">Paleta do Cliente</h3>
+      <select id="select-paleta" style="width: 100%; padding: 8px; border-radius: 4px; background: var(--input-bg); color: var(--text-color);">
+        <option value="light">Padrão (Claro)</option>
+        <option value="dark">Escuro</option>
+        <option value="blue">Azul Oceano</option>
+        <option value="green">Verde Natureza</option>
+        <option value="red">Vermelho Quente</option>
+        <option value="purple">Roxo Elegante</option>
+        <option value="orange">Laranja Vibrante</option>
+        <option value="pink">Rosa Pastel</option>
+        <option value="brown">Marrom Café</option>
+        <option value="gray">Cinza Minimalista</option>
+      </select>
+
+      <div style="margin-top: 20px;">
+        <input type="checkbox" id="check-esconder-esgotado">
+        <label for="check-esconder-esgotado" style="font-size: 0.9rem;">Ocultar Esgotados</label>
+      </div>
+
+      <div style="margin-top: 15px;">
+        <input type="checkbox" id="check-exibir-consumo">
+        <label for="check-exibir-consumo" style="font-size: 0.9rem;">Exibir Consumo no Cliente</label>
+      </div>
+    </div>
+
+    <div class="main-content">
+      <div class="controls">
+        <button onclick="addCategory()" style="width: 200px;">+ Nova Categoria</button>
+        <button onclick="window.location.href='../item_cadastro/index.html'" style="width: 200px;" class="secondary">+ Novo Item</button>
+      </div>
+
+      <div id="cardapio-container">Carregando...</div>
+    </div>
+  </div>
+
+  <!-- Edit Item Modal -->
+  <div class="modal-overlay" id="modal-edit-item">
+    <div class="modal-content">
+      <h2 style="margin-bottom: 1rem;">Editar Item</h2>
+      <input type="hidden" id="edit-id">
+      
+      <label>Nome:</label>
+      <input type="text" id="edit-nome">
+      
+      <label>Valor (R$):</label>
+      <input type="number" id="edit-valor" step="0.01">
+      
+      <label>Descrição:</label>
+      <input type="text" id="edit-desc">
+      
+      <label>Categoria:</label>
+      <select id="edit-categoria" style="width: 100%; padding: 12px; margin-bottom: 1rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--input-bg); color: var(--text-color);">
+        <option value="">Sem Categoria</option>
+      </select>
+
+      <label>Estoque:</label>
+      <input type="number" id="edit-estoque">
+      <div style="margin-bottom: 1rem;">
+        <input type="checkbox" id="edit-sempre" onchange="document.getElementById('edit-estoque').disabled = this.checked">
+        <label for="edit-sempre">Sempre Disponível</label>
+      </div>
+      
+      <div style="margin-bottom: 1rem;">
+        <label>Imagem (Máx 2MB):</label>
+        <input type="file" id="edit-image" accept="image/*">
+        <div id="edit-image-preview" style="margin-top: 10px;"></div>
+      </div>
+
+      <div style="display: flex; gap: 10px;">
+        <button onclick="saveEditedItem()">Salvar</button>
+        <button class="secondary" onclick="document.getElementById('modal-edit-item').style.display='none'">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview Modal -->
+  <div class="modal-overlay" id="modal-preview">
+    <div class="modal-content" style="padding: 0; max-width: 400px; height: 80vh; border-radius: 20px; overflow: hidden; border: 10px solid #333;">
+      <div style="background: #333; color: white; padding: 10px; text-align: center; display: flex; justify-content: space-between; align-items: center;">
+        <span>Preview do Cliente</span>
+        <button class="secondary" style="color: white; border-color: white; padding: 2px 8px; width: auto;" onclick="document.getElementById('modal-preview').style.display='none'">X</button>
+      </div>
+      <iframe id="preview-frame" style="width: 100%; height: calc(100% - 45px); border: none;"></iframe>
+    </div>
+  </div>
+
+  <script src="../../js/db.js"></script>
+  <script src="../../js/auth.js"></script>
+  <script>
+    requireOwner();
+    let localDB = null;
+    let editImageBase64 = null;
+
+    let draggedType = null;
+    let draggedId = null;
+
+    function getCurrentUser() {
+      const session = getSession();
+      if (!session || !localDB || !localDB.users) return null;
+      return localDB.users.find(u => u.username === session.username);
+    }
+
+    async function loadMenu() {
+      localDB = await fetchDB();
+      const session = getSession();
+      const currentUser = getCurrentUser();
+      if (!currentUser) return;
+
+      if(!localDB.categories) localDB.categories = [];
+      if(!localDB.items) localDB.items = [];
+      
+      document.getElementById('select-paleta').value = currentUser.clientTheme || 'light';
+      document.getElementById('check-esconder-esgotado').checked = !!currentUser.hideOutOfStock;
+      document.getElementById('check-exibir-consumo').checked = !!currentUser.showTableTotalToClient;
+
+      setHeaderTitle(localDB);
+      renderMenu();
+    }
+
+    function getMyCategories() {
+      const session = getSession();
+      return (localDB.categories || []).filter(c => c.ownerUsername === session.username);
+    }
+
+    function getMyItems() {
+      const session = getSession();
+      return (localDB.items || []).filter(i => i.ownerUsername === session.username);
+    }
+
+    function renderMenu() {
+      const container = document.getElementById('cardapio-container');
+      container.innerHTML = '';
+      const myCategories = getMyCategories();
+      const myItems = getMyItems();
+
+      // Populate edit categories dropdown
+      const sel = document.getElementById('edit-categoria');
+      sel.innerHTML = '<option value="">Sem Categoria</option>';
+      myCategories.forEach(c => {
+        sel.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+      });
+
+      // Categories
+      myCategories.forEach((cat, catIndex) => {
+        const catDiv = document.createElement('div');
+        catDiv.className = 'category-section';
+        catDiv.draggable = true;
+        catDiv.ondragstart = (e) => dragStart(e, 'cat', cat.id);
+        catDiv.ondragover = allowDrop;
+        catDiv.ondrop = (e) => drop(e, 'cat', cat.id);
+
+        catDiv.innerHTML = `
+          <div class="category-title">
+            <h3>${cat.name} <button class="secondary" style="width:auto; padding:2px 8px; font-size:12px; margin-left:10px;" onclick="editCatName('${cat.id}')">✏️ Editar Nome</button></h3>
+            <div>
+              <button onclick="moveCatUp(${catIndex})" class="secondary" style="width: auto; padding: 2px 8px;">⬆</button>
+              <button onclick="moveCatDown(${catIndex})" class="secondary" style="width: auto; padding: 2px 8px;">⬇</button>
+              <button onclick="deleteCat('${cat.id}')" style="background-color: var(--error-color); width: auto; padding: 2px 8px;">X</button>
+            </div>
+          </div>
+          <div id="items-cat-${cat.id}" style="min-height: 20px;"></div>
+        `;
+        container.appendChild(catDiv);
+      });
+
+      // Uncategorized
+      const uncatDiv = document.createElement('div');
+      uncatDiv.className = 'category-section';
+      uncatDiv.ondragover = allowDrop;
+      uncatDiv.ondrop = (e) => drop(e, 'cat', 'null');
+      uncatDiv.innerHTML = `<div class="category-title"><h3>Sem Categoria</h3></div><div id="items-cat-null" style="min-height: 20px;"></div>`;
+      container.appendChild(uncatDiv);
+
+      // Items
+      myItems.forEach((item, itemIndex) => {
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'menu-item-card';
+        itemDiv.draggable = true;
+        itemDiv.ondragstart = (e) => { e.stopPropagation(); dragStart(e, 'item', item.id); };
+        itemDiv.ondragover = allowDrop;
+        itemDiv.ondrop = (e) => { e.stopPropagation(); drop(e, 'item', item.id); };
+
+        const stockInfo = item.alwaysAvailable ? '∞' : item.stock;
+        const imgHtml = item.image ? `<img src="${item.image}" style="width: 40px; height: 40px; object-fit: cover; border-radius: 4px; margin-right: 10px;">` : '';
+
+        itemDiv.innerHTML = `
+          <div style="display: flex; align-items: center;">
+            ${imgHtml}
+            <div>
+              <strong>${item.name}</strong> - R$ ${(item.price || 0).toFixed(2)} <br>
+              <small>Estoque: ${stockInfo}</small>
+            </div>
+          </div>
+          <div>
+            <button onclick="openEditItem('${item.id}')" class="secondary" style="width: auto; padding: 4px 8px;">✏️ Editar</button>
+            <button onclick="moveItemUp(${itemIndex})" class="secondary" style="width: auto; padding: 4px 8px;">⬆</button>
+            <button onclick="moveItemDown(${itemIndex})" class="secondary" style="width: auto; padding: 4px 8px;">⬇</button>
+            <button onclick="deleteItem('${item.id}')" style="background-color: var(--error-color); width: auto; padding: 4px 8px;">X</button>
+          </div>
+        `;
+        const parentId = item.categoryId ? `items-cat-${item.categoryId}` : 'items-cat-null';
+        const parent = document.getElementById(parentId);
+        if(parent) parent.appendChild(itemDiv);
+      });
+    }
+
+    // Drag and Drop Logic
+    function dragStart(e, type, id) {
+      draggedType = type;
+      draggedId = id;
+      e.dataTransfer.effectAllowed = 'move';
+    }
+
+    function allowDrop(e) {
+      e.preventDefault();
+    }
+
+    async function drop(e, targetType, targetId) {
+      e.preventDefault();
+      const session = getSession();
+      
+      if (draggedType === 'cat' && targetType === 'cat' && draggedId !== targetId && targetId !== 'null') {
+        const fromIdx = localDB.categories.findIndex(c => c.id === draggedId && c.ownerUsername === session.username);
+        const toIdx = localDB.categories.findIndex(c => c.id === targetId && c.ownerUsername === session.username);
+        if (fromIdx !== -1 && toIdx !== -1) {
+          const [moved] = localDB.categories.splice(fromIdx, 1);
+          localDB.categories.splice(toIdx, 0, moved);
+        }
+      } else if (draggedType === 'item') {
+        const item = localDB.items.find(i => i.id === draggedId && i.ownerUsername === session.username);
+        if (!item) return;
+
+        if (targetType === 'cat') {
+          item.categoryId = targetId === 'null' ? null : targetId;
+        } else if (targetType === 'item' && draggedId !== targetId) {
+          const targetItem = localDB.items.find(i => i.id === targetId && i.ownerUsername === session.username);
+          if (targetItem) {
+            item.categoryId = targetItem.categoryId;
+            const fromIdx = localDB.items.findIndex(i => i.id === draggedId && i.ownerUsername === session.username);
+            const toIdx = localDB.items.findIndex(i => i.id === targetId && i.ownerUsername === session.username);
+            const [moved] = localDB.items.splice(fromIdx, 1);
+            localDB.items.splice(toIdx > fromIdx ? toIdx - 1 : toIdx, 0, moved);
+          }
+        }
+      }
+      await saveDB(localDB);
+      renderMenu();
+    }
+
+    // Modal Edit Item
+    function openEditItem(id) {
+      const session = getSession();
+      const item = localDB.items.find(i => i.id === id && i.ownerUsername === session.username);
+      if (!item) return;
+      document.getElementById('edit-id').value = item.id;
+      document.getElementById('edit-nome').value = item.name;
+      document.getElementById('edit-valor').value = item.price;
+      document.getElementById('edit-desc').value = item.description || '';
+      document.getElementById('edit-categoria').value = item.categoryId || '';
+      document.getElementById('edit-estoque').value = item.stock;
+      document.getElementById('edit-sempre').checked = item.alwaysAvailable;
+      document.getElementById('edit-estoque').disabled = item.alwaysAvailable;
+      
+      editImageBase64 = item.image || null;
+      document.getElementById('edit-image').value = '';
+      document.getElementById('edit-image-preview').innerHTML = editImageBase64 ? `<img src="${editImageBase64}" style="width: 50px; height: 50px; border-radius: 5px; object-fit: cover;">` : '';
+
+      document.getElementById('modal-edit-item').style.display = 'flex';
+    }
+
+    document.getElementById('edit-image').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        if (file.size > 2 * 1024 * 1024) {
+          alert('A imagem é muito grande! Escolha uma menor que 2MB.');
+          e.target.value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          editImageBase64 = reader.result;
+          document.getElementById('edit-image-preview').innerHTML = `<img src="${editImageBase64}" style="width: 50px; height: 50px; border-radius: 5px; object-fit: cover;">`;
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+
+    async function saveEditedItem() {
+      const session = getSession();
+      const id = document.getElementById('edit-id').value;
+      const item = localDB.items.find(i => i.id === id && i.ownerUsername === session.username);
+      if (item) {
+        item.name = document.getElementById('edit-nome').value.trim();
+        item.price = parseFloat(document.getElementById('edit-valor').value) || 0;
+        item.description = document.getElementById('edit-desc').value.trim();
+        item.categoryId = document.getElementById('edit-categoria').value || null;
+        item.stock = parseInt(document.getElementById('edit-estoque').value) || 0;
+        item.alwaysAvailable = document.getElementById('edit-sempre').checked;
+        item.image = editImageBase64;
+
+        await saveDB(localDB);
+        document.getElementById('modal-edit-item').style.display = 'none';
+        renderMenu();
+      }
+    }
+
+    // Basic Logic
+    async function addCategory() {
+      const session = getSession();
+      const name = prompt('Nome da Categoria:');
+      if (name && name.trim()) {
+        localDB.categories.push({ id: 'cat_' + Date.now(), name: name.trim(), ownerUsername: session.username });
+        await saveDB(localDB);
+        renderMenu();
+      }
+    }
+
+    async function editCatName(id) {
+      const session = getSession();
+      const cat = localDB.categories.find(c => c.id === id && c.ownerUsername === session.username);
+      if (!cat) return;
+      const newName = prompt('Novo nome da categoria:', cat.name);
+      if (newName && newName.trim()) {
+        cat.name = newName.trim();
+        await saveDB(localDB);
+        renderMenu();
+      }
+    }
+
+    async function deleteCat(id) {
+      if(confirm('Tem certeza? Itens desta categoria ficarão "Sem Categoria".')) {
+        const session = getSession();
+        localDB.categories = localDB.categories.filter(c => !(c.id === id && c.ownerUsername === session.username));
+        localDB.items.forEach(i => {
+          if(i.ownerUsername === session.username && i.categoryId === id) i.categoryId = null;
+        });
+        await saveDB(localDB);
+        renderMenu();
+      }
+    }
+
+    async function deleteItem(id) {
+      if(confirm('Apagar item?')) {
+        const session = getSession();
+        localDB.items = localDB.items.filter(i => !(i.id === id && i.ownerUsername === session.username));
+        await saveDB(localDB);
+        renderMenu();
+      }
+    }
+
+    async function moveCatUp(idx) {
+      const session = getSession();
+      const myCats = getMyCategories();
+      if (idx > 0) {
+        const catA = myCats[idx];
+        const catB = myCats[idx-1];
+        const realIdxA = localDB.categories.indexOf(catA);
+        const realIdxB = localDB.categories.indexOf(catB);
+        if (realIdxA !== -1 && realIdxB !== -1) {
+          [localDB.categories[realIdxA], localDB.categories[realIdxB]] = [localDB.categories[realIdxB], localDB.categories[realIdxA]];
+          await saveDB(localDB);
+          renderMenu();
+        }
+      }
+    }
+
+    async function moveCatDown(idx) {
+      const session = getSession();
+      const myCats = getMyCategories();
+      if (idx < myCats.length - 1) {
+        const catA = myCats[idx];
+        const catB = myCats[idx+1];
+        const realIdxA = localDB.categories.indexOf(catA);
+        const realIdxB = localDB.categories.indexOf(catB);
+        if (realIdxA !== -1 && realIdxB !== -1) {
+          [localDB.categories[realIdxA], localDB.categories[realIdxB]] = [localDB.categories[realIdxB], localDB.categories[realIdxA]];
+          await saveDB(localDB);
+          renderMenu();
+        }
+      }
+    }
+
+    async function moveItemUp(idx) {
+      const session = getSession();
+      const myItems = getMyItems();
+      if (idx > 0) {
+        const itemA = myItems[idx];
+        const itemB = myItems[idx-1];
+        const realIdxA = localDB.items.indexOf(itemA);
+        const realIdxB = localDB.items.indexOf(itemB);
+        if (realIdxA !== -1 && realIdxB !== -1) {
+          [localDB.items[realIdxA], localDB.items[realIdxB]] = [localDB.items[realIdxB], localDB.items[realIdxA]];
+          await saveDB(localDB);
+          renderMenu();
+        }
+      }
+    }
+
+    async function moveItemDown(idx) {
+      const session = getSession();
+      const myItems = getMyItems();
+      if (idx < myItems.length - 1) {
+        const itemA = myItems[idx];
+        const itemB = myItems[idx+1];
+        const realIdxA = localDB.items.indexOf(itemA);
+        const realIdxB = localDB.items.indexOf(itemB);
+        if (realIdxA !== -1 && realIdxB !== -1) {
+          [localDB.items[realIdxA], localDB.items[realIdxB]] = [localDB.items[realIdxB], localDB.items[realIdxA]];
+          await saveDB(localDB);
+          renderMenu();
+        }
+      }
+    }
+
+    // Configs
+    document.getElementById('select-paleta').addEventListener('change', async (e) => {
+      const currentUser = getCurrentUser();
+      if (currentUser) {
+        currentUser.clientTheme = e.target.value;
+        await saveDB(localDB);
+      }
+    });
+
+    document.getElementById('check-esconder-esgotado').addEventListener('change', async (e) => {
+      const currentUser = getCurrentUser();
+      if (currentUser) {
+        currentUser.hideOutOfStock = e.target.checked;
+        await saveDB(localDB);
+      }
+    });
+
+    document.getElementById('check-exibir-consumo').addEventListener('change', async (e) => {
+      const currentUser = getCurrentUser();
+      if (currentUser) {
+        currentUser.showTableTotalToClient = e.target.checked;
+        await saveDB(localDB);
+      }
+    });
+
+    function previewCardapio() {
+      const frame = document.getElementById('preview-frame');
+      frame.src = '../../cliente/cardapio/index.html';
+      document.getElementById('modal-preview').style.display = 'flex';
+    }
+
+    loadMenu();
+  </script>
+</body>
+</html>
