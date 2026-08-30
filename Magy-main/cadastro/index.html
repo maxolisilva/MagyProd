@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Magy - Cadastro de Proprietário</title>
+  <link rel="stylesheet" href="../css/global.css">
+</head>
+<body>
+  <div class="theme-toggle-container">
+    <button id="btn-toggle-tema" class="theme-toggle-btn">Modo Escuro</button>
+  </div>
+
+  <div class="flex-center" style="flex: 1;">
+    <div class="modal-container">
+      <h1 class="magy-title">Cadastro</h1>
+      <p class="text-center mb-1">Crie sua conta de proprietário</p>
+      
+      <div id="mensagem-erro" class="error-message">Erro ao cadastrar.</div>
+
+      <input type="text" id="input-cadastro-negocio" placeholder="Nome do Negócio">
+      <input type="text" id="input-cadastro-usuario" placeholder="Nome de Usuário">
+      <input type="password" id="input-cadastro-senha" placeholder="Senha">
+      
+      <button id="botao-criar-conta">Criar Conta</button>
+
+      <div class="text-center mt-1">
+        <a href="../index.html" style="color: var(--primary-color); text-decoration: none;">Voltar para o Login</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/db.js"></script>
+  <script>
+    const btnCriar = document.getElementById('botao-criar-conta');
+    const divErro = document.getElementById('mensagem-erro');
+
+    btnCriar.addEventListener('click', async () => {
+      const negocio = document.getElementById('input-cadastro-negocio').value.trim();
+      const usuario = document.getElementById('input-cadastro-usuario').value.trim();
+      const senha = document.getElementById('input-cadastro-senha').value.trim();
+
+      if (!negocio || !usuario || !senha) {
+        divErro.innerText = 'Preencha todos os campos.';
+        divErro.style.display = 'block';
+        return;
+      }
+
+      const db = await fetchDB();
+      if (!db) {
+        divErro.innerText = 'Erro de conexão.';
+        divErro.style.display = 'block';
+        return;
+      }
+
+      if (db.users.find(u => u.username === usuario)) {
+        divErro.innerText = 'Usuário já existe.';
+        divErro.style.display = 'block';
+        return;
+      }
+
+      db.users.push({
+        businessName: negocio,
+        username: usuario,
+        password: senha
+      });
+
+      const success = await saveDB(db);
+      if (success) {
+        // Envia para a configuração de cliente
+        window.location.href = '../configuracao_cliente/index.html';
+      } else {
+        divErro.innerText = 'Erro ao salvar dados.';
+        divErro.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>

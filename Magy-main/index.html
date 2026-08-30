@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Magy - Bem Vindo</title>
+  <link rel="stylesheet" href="./css/global.css">
+</head>
+<body>
+  <div class="theme-toggle-container">
+    <button id="btn-toggle-tema" class="theme-toggle-btn">Modo Escuro</button>
+  </div>
+
+  <div class="flex-center" style="flex: 1;">
+    <div class="modal-container">
+      <h1 class="magy-title">Magy</h1>
+      
+      <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+        <button id="tab-cliente" class="secondary" style="background-color: var(--primary-color); color: white;">Cliente</button>
+        <button id="tab-proprietario" class="secondary">Proprietário</button>
+      </div>
+
+      <div id="mensagem-erro" class="error-message">Usuário ou senha incorretos.</div>
+
+      <input type="text" id="input-login-usuario" placeholder="Usuário (Ex: Negocio.1 ou Admin)">
+      <input type="password" id="input-login-senha" placeholder="Senha">
+      
+      <button id="botao-entrar-sistema">Entrar</button>
+
+      <div id="opcoes-proprietario" style="display: none; text-align: center; margin-top: 15px; font-size: 0.9rem;">
+        <a href="#" id="link-recuperar-senha" style="color: var(--primary-color); text-decoration: none;">Recuperar senha</a>
+        <br><br>
+        <a href="./cadastro/index.html" style="color: var(--text-color); text-decoration: none;">Criar conta de proprietário</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/db.js"></script>
+  <script src="./js/auth.js"></script>
+  <script>
+    let currentTab = 'cliente';
+
+    const tabCliente = document.getElementById('tab-cliente');
+    const tabProprietario = document.getElementById('tab-proprietario');
+    const opcoesProprietario = document.getElementById('opcoes-proprietario');
+    const inputUsuario = document.getElementById('input-login-usuario');
+    const inputSenha = document.getElementById('input-login-senha');
+    const btnEntrar = document.getElementById('botao-entrar-sistema');
+    const divErro = document.getElementById('mensagem-erro');
+
+    function switchTab(tab) {
+      currentTab = tab;
+      divErro.style.display = 'none';
+      inputUsuario.value = '';
+      inputSenha.value = '';
+      
+      if (tab === 'cliente') {
+        tabCliente.style.backgroundColor = 'var(--primary-color)';
+        tabCliente.style.color = 'white';
+        tabProprietario.style.backgroundColor = 'transparent';
+        tabProprietario.style.color = 'var(--primary-color)';
+        opcoesProprietario.style.display = 'none';
+        inputUsuario.placeholder = 'Usuário Cliente (Ex: Nome.1)';
+      } else {
+        tabProprietario.style.backgroundColor = 'var(--primary-color)';
+        tabProprietario.style.color = 'white';
+        tabCliente.style.backgroundColor = 'transparent';
+        tabCliente.style.color = 'var(--primary-color)';
+        opcoesProprietario.style.display = 'block';
+        inputUsuario.placeholder = 'Usuário Proprietário';
+      }
+    }
+
+    tabCliente.addEventListener('click', () => switchTab('cliente'));
+    tabProprietario.addEventListener('click', () => switchTab('proprietario'));
+
+    btnEntrar.addEventListener('click', async () => {
+      const user = inputUsuario.value.trim();
+      const pass = inputSenha.value.trim();
+
+      if (!user || !pass) {
+        divErro.innerText = 'Preencha todos os campos.';
+        divErro.style.display = 'block';
+        return;
+      }
+
+      const db = await fetchDB();
+      if (!db) {
+        divErro.innerText = 'Erro ao conectar com servidor.';
+        divErro.style.display = 'block';
+        return;
+      }
+
+      if (currentTab === 'proprietario') {
+        const found = db.users.find(u => u.username === user && u.password === pass);
+        if (found) {
+          setSession('owner', user);
+          window.location.href = './proprietario/pedidos/index.html';
+        } else {
+          divErro.innerText = 'Usuário ou senha incorretos.';
+          divErro.style.display = 'block';
+        }
+      } else {
+        // Cliente login: baseName.tableNumber
+        if (!db.clientConfig) {
+          divErro.innerText = 'Nenhuma configuração de cliente encontrada.';
+          divErro.style.display = 'block';
+          return;
+        }
+
+        const [baseName, tableNum] = user.split('.');
+        if (baseName === db.clientConfig.clientUsername && pass === db.clientConfig.clientPassword) {
+          if (tableNum && parseInt(tableNum) > 0 && parseInt(tableNum) <= db.clientConfig.tableCount) {
+            setSession('client', db.clientConfig.clientUsername, parseInt(tableNum));
+            window.location.href = './cliente/cardapio/index.html';
+          } else {
+            divErro.innerText = 'Número de mesa inválido.';
+            divErro.style.display = 'block';
+          }
+        } else {
+          divErro.innerText = 'Usuário ou senha incorretos.';
+          divErro.style.display = 'block';
+        }
+      }
+    });
+
+    document.getElementById('link-recuperar-senha').addEventListener('click', (e) => {
+      e.preventDefault();
+      alert('Funcionalidade de recuperação de senha em construção.');
+    });
+  </script>
+</body>
+</html>
