@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Magy - Mesas</title>
+  <link rel="stylesheet" href="../../css/global.css">
+  <style>
+    .layout { display: flex; height: calc(100vh - 65px); }
+    .sidebar { width: 250px; border-right: 1px solid var(--border-color); padding: 1rem; }
+    .main-content { flex: 1; padding: 2rem; overflow-y: auto; }
+    
+    .nav-btn { display: block; width: 100%; margin-bottom: 10px; text-align: left; }
+    
+    .table-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
+    .table-card { background: var(--container-bg); border: 2px solid var(--border-color); border-radius: 12px; padding: 1.5rem; text-align: center; cursor: pointer; position: relative; transition: transform 0.2s; }
+    .table-card:hover { transform: translateY(-3px); border-color: var(--primary-color); }
+    .table-card.active { border-color: var(--primary-color); background: rgba(0, 113, 227, 0.05); }
+    .table-card h2 { font-size: 2rem; margin-bottom: 5px; }
+    
+    .alert-icon { position: absolute; top: 10px; right: 10px; background: var(--error-color); color: white; border-radius: 50%; width: 20px; height: 20px; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+
+    /* Modal Styles */
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .modal-content { background: var(--container-bg); width: 90%; max-width: 600px; border-radius: 12px; padding: 2rem; max-height: 90vh; overflow-y: auto; }
+    .modal-header { display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 1rem; margin-bottom: 1rem; }
+    .modal-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed var(--border-color); }
+    
+    .search-box { display: flex; gap: 10px; margin-top: 1rem; }
+    .search-box input { margin-bottom: 0; }
+    .search-results { max-height: 150px; overflow-y: auto; border: 1px solid var(--border-color); margin-top: 5px; display: none; }
+    .search-result-item { padding: 8px; cursor: pointer; display: flex; justify-content: space-between; }
+    .search-result-item:hover { background: var(--primary-color); color: white; }
+  </style>
+</head>
+<body>
+  <div class="nav-bar">
+    <h2 id="header-title">Magy - Painel Proprietário</h2>
+    <div style="display: flex; gap: 10px; align-items: center;">
+      <button class="secondary" style="width: auto; padding: 6px 12px;" onclick="logout()">Sair</button>
+      <button id="btn-toggle-tema" class="theme-toggle-btn">Modo Escuro</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="sidebar">
+      <button class="nav-btn secondary" onclick="window.location.href='../pedidos/index.html'">Pedidos</button>
+      <button class="nav-btn" onclick="window.location.href='../mesas/index.html'">Mesas</button>
+      <button class="nav-btn secondary" onclick="window.location.href='../cardapio_edicao/index.html'">Cardápio</button>
+      
+      <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+      <div style="margin-top: 20px;">
+        <input type="checkbox" id="check-ordem-abertas">
+        <label for="check-ordem-abertas" style="font-size: 0.9rem;">Mesas Abertas Primeiro</label>
+      </div>
+      
+      <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+      <div style="margin-top: 20px;">
+        <label for="input-prefix-mesa" style="font-size: 0.9rem; font-weight: bold;">Prefixo de Login (Ex: Moon)</label>
+        <div style="display: flex; gap: 5px; margin-top: 5px;">
+          <input type="text" id="input-prefix-mesa" style="width: 100%; margin: 0; padding: 5px;">
+          <button class="secondary" style="width: auto; padding: 5px 10px;" onclick="updatePrefix()">Salvar</button>
+        </div>
+      </div>
+      
+      <div style="margin-top: 15px;">
+        <label for="input-table-count" style="font-size: 0.9rem; font-weight: bold;">Qtd. de Mesas</label>
+        <div style="display: flex; gap: 5px; margin-top: 5px;">
+          <input type="number" id="input-table-count" style="width: 100%; margin: 0; padding: 5px;" min="1">
+          <button class="secondary" style="width: auto; padding: 5px 10px;" onclick="updateTableCount()">Salvar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="main-content">
+      <div class="table-grid" id="tables-container"></div>
+    </div>
+  </div>
+
+  <!-- Modal Detalhes Mesa -->
+  <div class="modal-overlay" id="modal-mesa">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modal-title" style="display: flex; align-items: center;">
+          Mesa
+          <button class="secondary" style="font-size: 0.8rem; padding: 4px 8px; margin-left: 15px; width: auto;" onclick="renameTable()">✏️ Editar Nome</button>
+        </h2>
+        <button class="secondary" style="width: auto; padding: 5px 10px;" onclick="closeModal()">Fechar</button>
+      </div>
+
+      <div id="modal-items"></div>
+      
+      <div style="margin-top: 15px; text-align: right;">
+        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-bottom: 10px;">
+          <span>Desconto:</span>
+          <input type="number" id="input-desconto" style="width: 80px; margin: 0; padding: 5px;" placeholder="0">
+          <select id="select-desconto-tipo" style="padding: 5px;">
+            <option value="none">Nenhum</option>
+            <option value="percent">%</option>
+            <option value="money">R$</option>
+          </select>
+          <button class="secondary" style="width: auto; padding: 5px 10px;" onclick="applyDiscount()">Aplicar</button>
+        </div>
+        <h3 id="modal-total" style="color: var(--primary-color);">Total: R$ 0.00</h3>
+      </div>
+
+      <hr style="margin: 20px 0; border: 0; border-top: 1px solid var(--border-color);">
+      
+      <h4>Adicionar Item Manualmente</h4>
+      <div class="search-box">
+        <input type="text" id="search-item" placeholder="Buscar produto..." oninput="searchItems()">
+      </div>
+      <div class="search-results" id="search-results"></div>
+
+      <div style="margin-top: 2rem;">
+        <button onclick="encerrarMesa()" style="background-color: var(--error-color);">Encerrar Mesa (Pagamento Realizado)</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../js/db.js"></script>
+  <script src="../../js/auth.js"></script>
+  <script>
+    requireOwner();
+    let localDB = null;
+    let selectedTableNumber = null;
+
+    function getCurrentUser() {
+      const session = getSession();
+      if (!session || !localDB || !localDB.users) return null;
+      return localDB.users.find(u => u.username === session.username);
+    }
+
+    function recalcTableTotal(table) {
+      if (!table) return 0;
+      let subTotal = 0;
+      if (table.items) {
+        table.items.forEach(i => subTotal += (i.price || 0));
+      }
+      let finalTotal = subTotal;
+      if (table.discountType === 'percent') {
+        finalTotal = subTotal - (subTotal * ((table.discount || 0) / 100));
+      } else if (table.discountType === 'money') {
+        finalTotal = subTotal - (table.discount || 0);
+      }
+      table.total = finalTotal > 0 ? finalTotal : 0;
+      return table.total;
+    }
+
+    async function loadData() {
+      localDB = await fetchDB();
+      const session = getSession();
+      const currentUser = getCurrentUser();
+      if (!currentUser) return;
+
+      if (!localDB.tables) localDB.tables = [];
+
+      const cfg = currentUser.clientConfig || {};
+      document.getElementById('input-prefix-mesa').value = cfg.clientUsername || '';
+      document.getElementById('input-table-count').value = cfg.tableCount || '';
+
+      if (cfg.tableCount) {
+        for (let i = 1; i <= cfg.tableCount; i++) {
+          if (!localDB.tables.find(t => t.ownerUsername === session.username && t.number === i)) {
+            localDB.tables.push({
+              id: `table_${session.username}_${i}`,
+              number: i,
+              items: [],
+              discount: 0,
+              discountType: 'none',
+              total: 0,
+              ownerUsername: session.username
+            });
+          }
+        }
+      }
+
+      document.getElementById('check-ordem-abertas').checked = localStorage.getItem('magy-mesas-ordem') === 'true';
+      setHeaderTitle(localDB);
+      renderTables();
+    }
+
+    function renderTables() {
+      const container = document.getElementById('tables-container');
+      container.innerHTML = '';
+      const orderOpenFirst = document.getElementById('check-ordem-abertas').checked;
+      const session = getSession();
+      const currentUser = getCurrentUser();
+      if (!currentUser) return;
+
+      let tables = (localDB.tables || []).filter(t => t.ownerUsername === session.username);
+
+      // Checa se há pedidos ativos deste proprietário
+      const activeOrders = (localDB.orders || []).filter(o => o.ownerUsername === session.username && o.status === 'active');
+      
+      tables.forEach(t => {
+        recalcTableTotal(t);
+        t.hasActiveOrder = activeOrders.some(o => o.tableNumber === t.number);
+        t.isOpen = t.items && t.items.length > 0;
+      });
+
+      if (orderOpenFirst) {
+        tables.sort((a, b) => {
+          if (a.isOpen && !b.isOpen) return -1;
+          if (!a.isOpen && b.isOpen) return 1;
+          return a.number - b.number;
+        });
+      }
+
+      const currentCount = (currentUser.clientConfig && currentUser.clientConfig.tableCount) ? currentUser.clientConfig.tableCount : 0;
+
+      tables.forEach(t => {
+        if (t.number > currentCount && !t.isOpen) return;
+
+        const div = document.createElement('div');
+        div.className = 'table-card ' + (t.isOpen ? 'active' : '');
+        div.onclick = () => openTableDetails(t.number);
+        
+        let iconHtml = t.hasActiveOrder ? `<div class="alert-icon">!</div>` : '';
+        let total = t.total || 0;
+        let displayName = t.customName ? t.customName : `Mesa ${t.number}`;
+        
+        div.innerHTML = `
+          ${iconHtml}
+          <h2 style="font-size: 1.5rem; word-break: break-all;">${displayName}</h2>
+          <div>R$ ${total.toFixed(2)}</div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    document.getElementById('check-ordem-abertas').addEventListener('change', (e) => {
+      localStorage.setItem('magy-mesas-ordem', e.target.checked);
+      renderTables();
+    });
+
+    function openTableDetails(tableNumber) {
+      selectedTableNumber = tableNumber;
+      renderTableModal();
+      document.getElementById('modal-mesa').style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('modal-mesa').style.display = 'none';
+      selectedTableNumber = null;
+    }
+
+    function renderTableModal() {
+      const session = getSession();
+      const table = localDB.tables.find(t => t.ownerUsername === session.username && t.number === selectedTableNumber);
+      if (!table) return;
+
+      const titleSpan = table.customName ? table.customName : `Mesa ${table.number}`;
+      document.getElementById('modal-title').innerHTML = `
+        ${titleSpan}
+        <button class="secondary" style="font-size: 0.8rem; padding: 4px 8px; margin-left: 15px; width: auto;" onclick="renameTable()">✏️ Editar Nome</button>
+      `;
+      
+      const itemsContainer = document.getElementById('modal-items');
+      itemsContainer.innerHTML = '';
+      
+      if (table.items) {
+        table.items.forEach((item, idx) => {
+          itemsContainer.innerHTML += `
+            <div class="modal-item">
+              <span>${item.name}</span>
+              <div>
+                <span>R$ ${(item.price || 0).toFixed(2)}</span>
+                <button class="secondary" style="width: auto; padding: 2px 8px; margin-left: 10px; color: var(--error-color); border-color: var(--error-color);" onclick="removeTableItem(${idx})">X</button>
+              </div>
+            </div>
+          `;
+        });
+      }
+
+      const finalTotal = recalcTableTotal(table);
+
+      document.getElementById('input-desconto').value = table.discount || '';
+      document.getElementById('select-desconto-tipo').value = table.discountType || 'none';
+      document.getElementById('modal-total').innerText = `Total: R$ ${finalTotal.toFixed(2)}`;
+    }
+
+    async function applyDiscount() {
+      const session = getSession();
+      const table = localDB.tables.find(t => t.ownerUsername === session.username && t.number === selectedTableNumber);
+      if (!table) return;
+      table.discount = parseFloat(document.getElementById('input-desconto').value) || 0;
+      table.discountType = document.getElementById('select-desconto-tipo').value;
+      recalcTableTotal(table);
+      await saveDB(localDB);
+      renderTableModal();
+      renderTables();
+    }
+
+    async function removeTableItem(idx) {
+      const session = getSession();
+      const table = localDB.tables.find(t => t.ownerUsername === session.username && t.number === selectedTableNumber);
+      if (!table) return;
+      table.items.splice(idx, 1);
+      recalcTableTotal(table);
+      await saveDB(localDB);
+      renderTableModal();
+      renderTables();
+    }
+
+    function searchItems() {
+      const query = document.getElementById('search-item').value.toLowerCase();
+      const resultsDiv = document.getElementById('search-results');
+      resultsDiv.innerHTML = '';
+      
+      if (!query) {
+        resultsDiv.style.display = 'none';
+        return;
+      }
+
+      const session = getSession();
+      const results = (localDB.items || []).filter(i => i.ownerUsername === session.username && i.name.toLowerCase().includes(query));
+      if (results.length > 0) {
+        resultsDiv.style.display = 'block';
+        results.forEach(item => {
+          const stock = item.alwaysAvailable ? '∞' : item.stock;
+          resultsDiv.innerHTML += `
+            <div class="search-result-item" onclick="addItemToTable('${item.id}')">
+              <span>${item.name} <small>(Estoque: ${stock})</small></span>
+              <span>R$ ${(item.price || 0).toFixed(2)}</span>
+            </div>
+          `;
+        });
+      } else {
+        resultsDiv.style.display = 'none';
+      }
+    }
+
+    async function addItemToTable(itemId) {
+      const session = getSession();
+      const item = (localDB.items || []).find(i => i.id === itemId && i.ownerUsername === session.username);
+      const table = (localDB.tables || []).find(t => t.ownerUsername === session.username && t.number === selectedTableNumber);
+      
+      if (!item || !table) return;
+
+      if (!item.alwaysAvailable && item.stock <= 0) {
+        alert('Item esgotado!');
+        return;
+      }
+
+      if (!table.items) table.items = [];
+      table.items.push({ id: item.id, name: item.name, price: item.price });
+      
+      if (!item.alwaysAvailable && item.stock > 0) {
+        item.stock -= 1;
+      }
+
+      recalcTableTotal(table);
+      await saveDB(localDB);
+      document.getElementById('search-item').value = '';
+      document.getElementById('search-results').style.display = 'none';
+      renderTableModal();
+      renderTables();
+    }
+
+    async function encerrarMesa() {
+      if(confirm('Tem certeza que deseja encerrar esta mesa?')) {
+        const session = getSession();
+        const table = (localDB.tables || []).find(t => t.ownerUsername === session.username && t.number === selectedTableNumber);
+        if (table) {
+          table.items = [];
+          table.discount = 0;
+          table.discountType = 'none';
+          table.total = 0;
+          
+          await saveDB(localDB);
+          closeModal();
+          renderTables();
+        }
+      }
+    }
+
+    async function updateTableCount() {
+      const newCount = parseInt(document.getElementById('input-table-count').value);
+      if (isNaN(newCount) || newCount < 1) return;
+      
+      const session = getSession();
+      const currentUser = getCurrentUser();
+      if (!currentUser) return;
+
+      if (!currentUser.clientConfig) currentUser.clientConfig = {};
+      currentUser.clientConfig.tableCount = newCount;
+
+      if (!localDB.tables) localDB.tables = [];
+      for (let i = 1; i <= newCount; i++) {
+        if (!localDB.tables.find(t => t.ownerUsername === session.username && t.number === i)) {
+          localDB.tables.push({
+            id: `table_${session.username}_${i}`,
+            number: i,
+            items: [],
+            discount: 0,
+            discountType: 'none',
+            total: 0,
+            ownerUsername: session.username
+          });
+        }
+      }
+      await saveDB(localDB);
+      renderTables();
+    }
+
+    async function updatePrefix() {
+      const newPrefix = document.getElementById('input-prefix-mesa').value.trim();
+      if (!newPrefix) {
+        alert('O prefixo não pode estar vazio.');
+        return;
+      }
+      if (newPrefix.includes('.')) {
+        alert('O prefixo não pode conter ponto (.).');
+        return;
+      }
+      
+      const session = getSession();
+      const currentUser = getCurrentUser();
+      if (!currentUser) return;
+
+      // Checa se o prefixo já é usado por outro proprietário
+      const prefixInUse = localDB.users.find(u => u.username !== session.username && u.clientConfig && u.clientConfig.clientUsername && u.clientConfig.clientUsername.toLowerCase() === newPrefix.toLowerCase());
+      if (prefixInUse) {
+        alert('Este prefixo já está sendo utilizado por outro estabelecimento.');
+        return;
+      }
+
+      if (!currentUser.clientConfig) currentUser.clientConfig = {};
+      currentUser.clientConfig.clientUsername = newPrefix;
+      currentUser.clientConfig.clientPassword = newPrefix;
+
+      await saveDB(localDB);
+      alert('Prefixo salvo com sucesso! O login de uma mesa agora será, por exemplo: ' + newPrefix + '.1 (e a senha: ' + newPrefix + ')');
+    }
+
+    async function renameTable() {
+      const session = getSession();
+      const table = (localDB.tables || []).find(t => t.ownerUsername === session.username && t.number === selectedTableNumber);
+      if (!table) return;
+      const newName = prompt(`Digite um novo nome para a Mesa ${table.number} (ou deixe em branco para o padrão):`, table.customName || '');
+      if (newName !== null) {
+        table.customName = newName.trim();
+        await saveDB(localDB);
+        renderTableModal();
+        renderTables();
+      }
+    }
+
+    setInterval(loadData, 5000); // refresh
+    loadData();
+  </script>
+</body>
+</html>
